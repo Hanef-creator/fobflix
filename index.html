@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fobflix</title>
+<meta name="claude:search" content="Fobflix is a streaming and reading site prototype with a browsable demo catalog of movies, TV, anime, donghua, books and comics. People can search, filter, bookmark, keep history, pick a dub language and switch between black and white themes.">
+<style>
+:root{box-sizing:border-box;--bg:#000;--fg:#fff;--card:#17171c;--mute:#a5a5b0;--acc:#6d4aff;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-t=white]{--bg:#fff;--fg:#000;--card:#f0f0f4;--mute:#55555f;color-scheme:light}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+header,main{max-width:1100px;margin:auto;padding:14px}
+header,nav,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{margin:0 auto 0 0;font-size:34px;font-weight:900;letter-spacing:-2px}
+button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid transparent;border-radius:6px;padding:7px 12px}
+button{cursor:pointer}button.on{background:var(--acc);color:#fff}
+:focus-visible{outline:2px solid var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:14px 0}
+.c{padding:0;text-align:left;background:none}
+.p{aspect-ratio:2/3;border-radius:8px;display:flex;align-items:end;padding:10px;color:#fff;font-weight:800;font-size:18px;line-height:1.15}
+small{color:var(--mute);display:block}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--mute);border-radius:10px;width:min(560px,94vw)}
+video,pre{width:100%;max-height:50vh;margin:10px 0}pre{overflow:auto;white-space:pre-wrap}a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+<h1>fobflix</h1>
+<input id="q" type="search" placeholder="Search titles" aria-label="Search titles">
+<button id="login">Log in</button><button id="set">Settings</button>
+</header>
+<main>
+<nav id="tabs"></nav>
+<div class="row" style="margin-top:8px"><select id="genre" aria-label="Genre"></select><span id="count"></span></div>
+<div class="grid" id="grid"></div>
+<button id="more">Show more</button>
+</main>
+<dialog id="d"></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const TYPES=['Movies','TV shows','Anime','Donghua','Books','Manga','Manhwa','Manhua'];
+const GENRES=['Action','Adventure','Comedy','Drama','Fantasy','Horror','Mystery','Romance','Sci-fi','Slice of life','Sports','Thriller'];
+const LANGS=['English','Arabic','Spanish','French','Hindi','Japanese','Korean','Mandarin','Portuguese','German'];
+const A=['Crimson','Silent','Last','Golden','Hidden','Frozen','Electric','Broken','Midnight','Eternal','Paper','Iron','Lost','Neon','Wild','Hollow','Scarlet','Distant','Burning','Secret'];
+const B=['Harbor','Blade','Garden','Signal','Kingdom','River','Promise','Orbit','Lantern','Academy','Throne','Echo','Voyage','Fox','Tower','Season','Oath','Frontier','Dragon','Letter'];
+const items=[];
+TYPES.forEach((t,ti)=>{for(let i=0;i<400;i++){const n=(i*37+ti*53)%400;items.push({id:ti+'-'+i,title:A[n%20]+' '+B[Math.floor(n/20)],type:t,genre:GENRES[(i+ti)%12],year:1995+(i*7)%32})}});
+const g=(t,title,genre,year,url)=>({id:title,title,type:t,genre,year,url});
+const ia=s=>'https://archive.org/search?query='+encodeURIComponent(s);
+const pg=n=>'https://www.gutenberg.org/ebooks/'+n;
+items.unshift(g('Movies','Nosferatu','Horror',1922,ia('Nosferatu 1922')),g('Movies','Night of the Living Dead','Horror',1968,ia('Night of the Living Dead 1968')),g('Movies','His Girl Friday','Comedy',1940,ia('His Girl Friday 1940')),g('Books','Pride and Prejudice','Romance',1813,pg(1342)),g('Books','Frankenstein','Horror',1818,pg(84)),g('Books','Dracula','Horror',1897,pg(345)),g('Books','The Adventures of Sherlock Holmes','Mystery',1892,pg(1661)));
+
+const blank=()=>({marks:[],history:[]});
+let db={theme:'black',lang:'English',user:'',profiles:{}};
+try{db={...db,...JSON.parse(localStorage.getItem('fobflix'))}}catch(e){}
+const save=()=>{try{localStorage.setItem('fobflix',JSON.stringify(db))}catch(e){}};
+const me=()=>db.profiles['u:'+db.user]||=blank();
+let tab='Home',shown=48;
+const isRead=x=>['Books','Manga','Manhwa','Manhua'].includes(x.type);
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+
+function list(){
+ const q=$('#q').value.toLowerCase(),gn=$('#genre').value;
+ let l=items;
+ if(tab==='Bookmarks')l=me().marks.map(id=>items.find(x=>x.id===id)).filter(Boolean);
+ else if(tab==='History')l=me().history.map(id=>items.find(x=>x.id===id)).filter(Boolean);
+ else if(tab!=='Home')l=l.filter(x=>x.type===tab);
+ return l.filter(x=>(!gn||x.genre===gn)&&x.title.toLowerCase().includes(q));
+}
+function render(){
+ document.documentElement.dataset.t=db.theme;
+ $('#login').textContent=db.user?db.user+' (log out)':'Log in';
+ $('#tabs').innerHTML=['Home',...TYPES,'Bookmarks','History'].map(t=>`<button class="${t===tab?'on':''}">${t}</button>`).join('');
+ const l=list();
+ $('#count').textContent=l.length?l.length.toLocaleString()+' titles':'Nothing here yet. Open a title to add history or bookmarks, or clear your search.';
+ $('#grid').innerHTML=l.slice(0,shown).map(x=>{const h=[...x.title].reduce((a,c)=>a*31+c.charCodeAt(0)|0,7)%360;return`<button class="c" data-id="${x.id}"><div class="p" style="background:linear-gradient(160deg,hsl(${h} 60% 42%),hsl(${h+70} 65% 14%))">${x.title}</div><small>${x.type}, ${x.genre}, ${x.year}</small></button>`}).join('');
+ $('#more').hidden=l.length<=shown;
+}
+function open_(html){const d=$('#d');d.innerHTML=html+'<p><button id="x">Close</button></p>';d.showModal();$('#x').onclick=()=>d.close()}
+function detail(x){
+ const p=me();p.history=[x.id,...p.history.filter(i=>i!==x.id)].slice(0,60);save();
+ const read=isRead(x);
+ open_(`<h2>${x.title}</h2><small>${x.type}, ${x.genre}, ${x.year}</small>
+ ${x.url?`<p><a href="${x.url}" target="_blank" rel="noopener">${read?'Read free on Project Gutenberg':'Find it free on Internet Archive'}</a></p>`:'<p>Demo title. No video or pages are attached yet.</p>'}
+ ${read?'<p>Read a text file from your device:<br><input type="file" id="f" accept=".txt"></p><pre id="out"></pre>':`<p>Preferred dub: ${db.lang} (change in Settings)</p><p>Play a video from your device:<br><input type="file" id="f" accept="video/*"></p><video id="v" controls hidden></video>`}
+ <button id="b">${p.marks.includes(x.id)?'Remove bookmark':'Add bookmark'}</button>`);
+ $('#f').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(read)$('#out').textContent=await f.text();else{const v=$('#v');v.src=URL.createObjectURL(f);v.hidden=false}};
+ $('#b').onclick=e=>{const has=p.marks.includes(x.id);p.marks=has?p.marks.filter(i=>i!==x.id):[x.id,...p.marks];e.target.textContent=has?'Add bookmark':'Remove bookmark';save();render()};
+}
+$('#d').addEventListener('close',()=>{const v=$('#v');if(v)v.pause();$('#d').innerHTML='';render()});
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON'){tab=e.target.textContent;shown=48;render()}};
+$('#grid').onclick=e=>{const c=e.target.closest('.c');if(c)detail(items.find(x=>x.id===c.dataset.id))};
+$('#q').oninput=$('#genre').onchange=()=>{shown=48;render()};
+$('#more').onclick=()=>{shown+=48;render()};
+$('#login').onclick=()=>{
+ if(db.user){db.user='';save();render();return}
+ open_('<h2>Log in</h2><p>Pick a profile name. Your bookmarks and history stay in this browser. No password needed.</p><input id="n" maxlength="20" aria-label="Profile name"> <button id="go">Log in</button>');
+ $('#go').onclick=()=>{const n=$('#n').value.trim();if(!n)return;db.user=esc(n);save();$('#d').close()};
+};
+$('#set').onclick=()=>{
+ open_(`<h2>Settings</h2><p>Appearance <select id="th"><option value="black">Black</option><option value="white">White</option></select></p><p>Dub language <select id="ln">${LANGS.map(l=>`<option>${l}</option>`).join('')}</select></p><button id="clr">Clear my history</button>`);
+ $('#th').value=db.theme;$('#ln').value=db.lang;
+ $('#th').onchange=e=>{db.theme=e.target.value;save();render()};
+ $('#ln').onchange=e=>{db.lang=e.target.value;save()};
+ $('#clr').onclick=e=>{me().history=[];save();e.target.textContent='History cleared'};
+};
+$('#genre').innerHTML='<option value="">All genres</option>'+GENRES.map(x=>`<option>${x}</option>`).join('');
+render();
+</script>
+</body>
+</html>
